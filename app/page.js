@@ -38,6 +38,12 @@ const fD0  = n => n == null ? "—" : `$${f0(n)}`;
 const fS0  = n => n == null ? "—" : `${n >= 0 ? "+" : "−"}$${f0(n)}`;
 const fPct = n => n == null ? "" : `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
 
+// Sort: MJ first, then Nik, then Cash — each group alphabetical by code
+const OWNER_ORDER = { MJ: 0, Nik: 1, Cash: 2 };
+const byOwnerThenCode = (a, b) =>
+  (OWNER_ORDER[a.owner] ?? 9) - (OWNER_ORDER[b.owner] ?? 9) || a.code.localeCompare(b.code);
+const ownerKey = (owner) => (owner || "MJ").toLowerCase();
+
 function PnL({ val, pct }) {
   if (val == null) return <span style={{ color: "var(--muted)" }}>—</span>;
   const pos = val >= 0;
@@ -66,7 +72,8 @@ export default function Home() {
     if (!list.length) { setPrices({}); return; }
     setLoading(true); setError(null);
     try {
-      const codes = list.map(h => h.code.toUpperCase()).join(",");
+      const codes = list.filter(h => h.owner !== "Cash").map(h => h.code.toUpperCase()).join(",");
+      if (!codes) { setPrices({}); setUpdated(new Date()); setLoading(false); return; }
       const res = await fetch(`/api/prices?codes=${encodeURIComponent(codes)}`, { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) {
@@ -116,9 +123,21 @@ export default function Home() {
   }
   function cancelEdit() { setEditIdx(null); setForm({ code: "", qty: "", purchasePrice: "" }); setFormErr(""); }
   function remove(i)    { updateHoldings(holdings.filter((_, j) => j !== i)); }
+  function saveCash(amount) {
+    const amt = parseFloat(amount);
+    if (isNaN(amt) || amt < 0) return "Enter a valid amount.";
+    updateHoldings([
+      ...holdings.filter(h => h.owner !== "Cash"),
+      { code: "CASH", qty: 1, purchasePrice: amt, cost: amt, owner: "Cash" },
+    ]);
+    return null;
+  }
 
   const rows = useMemo(() => holdings.map(h => {
     const code  = h.code.toUpperCase();
+    if (h.owner === "Cash") {
+      return { code, qty: null, cost: h.cost, owner: "Cash", price: null, val: h.cost, pnl: null, pnlPct: null, dayC: null, dayP: null, isCash: true };
+    }
     const p     = prices[code];
     const price = p?.price ?? null;
     const prev  = p?.prev  ?? null;
@@ -128,13 +147,19 @@ export default function Home() {
     const dayC  = price != null && prev != null ? (price - prev) * h.qty : null;
     const dayP  = price != null && prev != null ? ((price - prev) / prev) * 100 : null;
     return { code, qty: h.qty, cost: h.cost, purchasePrice: h.purchasePrice, owner: h.owner ?? "MJ", price, val, pnl, pnlPct, dayC, dayP };
-  }), [holdings, prices]);
+  }).sort(byOwnerThenCode), [holdings, prices]);
 
-  const totCost   = rows.reduce((s, r) => s + r.cost, 0);
-  const totVal    = rows.length && rows.every(r => r.val  != null) ? rows.reduce((s, r) => s + r.val,  0) : null;
-  const totPnl    = totVal != null ? totVal - totCost : null;
-  const totPnlPct = totCost > 0 && totPnl != null ? (totPnl / totCost) * 100 : null;
-  const totDay    = rows.length && rows.every(r => r.dayC != null) ? rows.reduce((s, r) => s + r.dayC, 0) : null;
+  // Cash counts toward Total Invested and Market Value, but not P&L or Today's Move
+  const stockRows = rows.filter(r => !r.isCash);
+  const cash      = rows.filter(r => r.isCash).reduce((s, r) => s + r.cost, 0);
+  const shareCost = stockRows.reduce((s, r) => s + r.cost, 0);
+  const shareVal  = !stockRows.length ? 0 : stockRows.every(r => r.val != null) ? stockRows.reduce((s, r) => s + r.val, 0) : null;
+
+  const totCost   = shareCost + cash;
+  const totVal    = shareVal != null ? shareVal + cash : null;
+  const totPnl    = shareVal != null ? shareVal - shareCost : null;
+  const totPnlPct = shareCost > 0 && totPnl != null ? (totPnl / shareCost) * 100 : null;
+  const totDay    = !stockRows.length ? 0 : stockRows.every(r => r.dayC != null) ? stockRows.reduce((s, r) => s + r.dayC, 0) : null;
 
   return (
     <div className="shell">
@@ -156,7 +181,7 @@ export default function Home() {
       {page === "settings" && (
         <SettingsPage holdings={holdings} form={form} setForm={setForm}
           editIdx={editIdx} formErr={formErr}
-          onSave={saveForm} onCancel={cancelEdit} onEdit={startEdit} onRemove={remove} />
+          onSave={saveForm} onSaveCash={saveCash} onCancel={cancelEdit} onEdit={startEdit} onRemove={remove} />
       )}
     </div>
   );
@@ -212,15 +237,28 @@ function PortfolioPage({ rows, totCost, totVal, totPnl, totPnlPct, totDay, loadi
             {rows.map(r => (
               <tr key={r.code + r.owner}>
                 <td>
-                  <div className={r.owner === "MJ" ? "ticker-code-mj" : "ticker-code-nik"}>{r.code}</div>
-                  <div className={r.owner === "MJ" ? "owner-tag owner-tag-mj" : "owner-tag owner-tag-nik"}>{r.owner}</div>
+                  <div className={`ticker-code-${ownerKey(r.owner)}`}>{r.code}</div>
+                  <div className={`owner-tag owner-tag-${ownerKey(r.owner)}`}>{r.owner}</div>
                 </td>
-                <td>{r.qty.toLocaleString("en-AU")}</td>
-                <td style={{ fontFamily: "var(--fm)" }}>{r.price == null ? <span style={{ color: "var(--muted)" }}>—</span> : fD(r.price)}</td>
-                <td>{r.val  == null ? <span style={{ color: "var(--muted)" }}>—</span> : fD(r.val)}</td>
-                <td>{fD(r.cost)}</td>
-                <td><PnL val={r.pnl}  pct={r.pnlPct} /></td>
-                <td><PnL val={r.dayC} pct={r.dayP}   /></td>
+                {r.isCash ? (
+                  <>
+                    <td><span style={{ color: "var(--muted)" }}>—</span></td>
+                    <td><span style={{ color: "var(--muted)" }}>—</span></td>
+                    <td>{fD(r.val)}</td>
+                    <td>{fD(r.cost)}</td>
+                    <td><span style={{ color: "var(--muted)" }}>—</span></td>
+                    <td><span style={{ color: "var(--muted)" }}>—</span></td>
+                  </>
+                ) : (
+                  <>
+                    <td>{r.qty.toLocaleString("en-AU")}</td>
+                    <td style={{ fontFamily: "var(--fm)" }}>{r.price == null ? <span style={{ color: "var(--muted)" }}>—</span> : fD(r.price)}</td>
+                    <td>{r.val  == null ? <span style={{ color: "var(--muted)" }}>—</span> : fD(r.val)}</td>
+                    <td>{fD(r.cost)}</td>
+                    <td><PnL val={r.pnl}  pct={r.pnlPct} /></td>
+                    <td><PnL val={r.dayC} pct={r.dayP}   /></td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>
@@ -234,7 +272,11 @@ function PortfolioPage({ rows, totCost, totVal, totPnl, totPnlPct, totDay, loadi
   );
 }
 
-function SettingsPage({ holdings, form, setForm, editIdx, formErr, onSave, onCancel, onEdit, onRemove }) {
+function SettingsPage({ holdings, form, setForm, editIdx, formErr, onSave, onSaveCash, onCancel, onEdit, onRemove }) {
+  const [cashAmt, setCashAmt] = useState("");
+  const [cashErr, setCashErr] = useState("");
+  const sortedHoldings = holdings.map((h, i) => ({ ...h, i })).sort(byOwnerThenCode);
+  const currentCash = holdings.find(h => h.owner === "Cash");
   return (
     <div className="settings-grid">
       <div className="panel">
@@ -265,23 +307,39 @@ function SettingsPage({ holdings, form, setForm, editIdx, formErr, onSave, onCan
             <button className="btn-nik" onClick={() => onSave("Nik")}>Add Nik</button>
           </div>
         )}
+
+        <div style={{ borderTop: "1px solid var(--border)", marginTop: 18, paddingTop: 16 }}>
+          <label className="lbl">Cash Balance ($){currentCash ? ` — currently ${fD(currentCash.cost)}` : ""}</label>
+          <input className="inp" type="number" min="0" step="0.01" inputMode="decimal" placeholder="e.g. 10000" value={cashAmt}
+            onChange={e => setCashAmt(e.target.value)} />
+          {cashErr && <div className="form-err">⚠ {cashErr}</div>}
+          <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+            <button className="btn-cash" onClick={() => {
+              const err = onSaveCash(cashAmt);
+              setCashErr(err || "");
+              if (!err) setCashAmt("");
+            }}>Set Cash</button>
+          </div>
+        </div>
       </div>
 
       <div className="panel">
         <div className="panel-title">Your Holdings ({holdings.length})</div>
         {!holdings.length
           ? <div style={{ color: "var(--muted)", fontSize: 13, textAlign: "center", padding: "30px 0" }}>None added yet.</div>
-          : holdings.map((h, i) => (
-            <div className={`holding-row ${h.owner === "MJ" ? "holding-row-mj" : "holding-row-nik"}`} key={i}>
+          : sortedHoldings.map(h => (
+            <div className={`holding-row holding-row-${ownerKey(h.owner)}`} key={h.i}>
               <div>
-                <div className={h.owner === "MJ" ? "ticker-code-mj" : "ticker-code-nik"}>{h.code}</div>
+                <div className={`ticker-code-${ownerKey(h.owner)}`}>{h.code}</div>
                 <div style={{ fontSize: 11, color: "var(--muted)" }}>
-                  {h.owner} · {h.qty.toLocaleString()} shares · @ {fD(h.purchasePrice ?? (h.cost / h.qty))}
+                  {h.owner === "Cash"
+                    ? `Cash · ${fD(h.cost)}`
+                    : `${h.owner} · ${h.qty.toLocaleString()} shares · @ ${fD(h.purchasePrice ?? (h.cost / h.qty))}`}
                 </div>
               </div>
               <div style={{ display: "flex", gap: 6 }}>
-                <button className="icon-btn" onClick={() => onEdit(i)}>✎</button>
-                <button className="icon-btn del" onClick={() => onRemove(i)}>✕</button>
+                {h.owner !== "Cash" && <button className="icon-btn" onClick={() => onEdit(h.i)}>✎</button>}
+                <button className="icon-btn del" onClick={() => onRemove(h.i)}>✕</button>
               </div>
             </div>
           ))

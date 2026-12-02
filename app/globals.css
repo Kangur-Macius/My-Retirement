@@ -2,7 +2,7 @@
 
 :root {
   --bg: #0a0c0f; --surface: #111418; --s2: #181c21; --border: #222830;
-  --accent: #7ec8e3; --pink: #f4a7c3; --red: #ff4d6d; --green: #4caf82;
+  --accent: #7ec8e3; --pink: #f4a7c3; --cash: #a8e6b8; --red: #ff4d6d; --green: #4caf82;
   --text: #e8ecf0; --muted: #5a6070;
   --fh: 'Syne', sans-serif; --fm: 'DM Mono', monospace;
 }
@@ -54,6 +54,8 @@ td:first-child { text-align: left; }
 .owner-tag { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; margin-top: 2px; }
 .owner-tag-mj { color: var(--accent); opacity: 0.6; }
 .owner-tag-nik { color: var(--pink); opacity: 0.6; }
+.ticker-code-cash { font-family: var(--fh); font-weight: 700; font-size: 15px; color: var(--cash); }
+.owner-tag-cash { color: var(--cash); opacity: 0.6; }
 .updated-footer { text-align: center; font-size: 11px; color: var(--muted); letter-spacing: .5px; margin-top: 16px; padding-top: 4px; }
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 @media (max-width: 680px) { .settings-grid { grid-template-columns: 1fr; } }
@@ -70,11 +72,14 @@ td:first-child { text-align: left; }
 .btn-mj:hover { filter: brightness(1.1); }
 .btn-nik { background: var(--pink); color: #000; border: none; border-radius: 8px; padding: 11px 18px; font-family: var(--fh); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; cursor: pointer; transition: filter .15s; flex: 1; }
 .btn-nik:hover { filter: brightness(1.1); }
+.btn-cash { background: var(--cash); color: #000; border: none; border-radius: 8px; padding: 11px 18px; font-family: var(--fh); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; cursor: pointer; transition: filter .15s; flex: 1; }
+.btn-cash:hover { filter: brightness(1.1); }
 .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 11px 18px; font-family: var(--fh); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; cursor: pointer; }
 .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
 .holding-row { display: flex; align-items: center; justify-content: space-between; background: var(--s2); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; margin-bottom: 8px; }
 .holding-row-mj { border-left: 3px solid var(--accent); }
 .holding-row-nik { border-left: 3px solid var(--pink); }
+.holding-row-cash { border-left: 3px solid var(--cash); }
 .icon-btn { background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-size: 13px; padding: 5px 10px; cursor: pointer; transition: all .12s; font-family: var(--fm); }
 .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
 .icon-btn.del:hover { border-color: var(--red); color: var(--red); }
